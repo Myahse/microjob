@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { Avatar } from "./ui";
@@ -8,6 +9,17 @@ const linkCls = ({ isActive }: { isActive: boolean }) =>
 export default function Layout() {
   const { user, unread, signOut } = useSession();
   const navigate = useNavigate();
+  const header = useRef<HTMLElement>(null);
+  // Map pages sit right under the header: publish its height as --header-h.
+  useEffect(() => {
+    const el = header.current;
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty("--header-h", `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [user]);
   if (!user) return null;
   const links: [string, string][] = [["/", "Accueil"]];
   if (user.is_client) links.push(["/jobs", "Mes jobs"]);
@@ -17,7 +29,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header ref={header} className="sticky top-0 z-[1100] border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2">
           <NavLink to="/" className="mr-2 text-lg font-extrabold text-indigo-600">
             MicroJob

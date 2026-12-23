@@ -1,39 +1,40 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, mediaUrl } from "../lib/api";
-import { ZONES, currentPosition, fcfa } from "../lib/format";
+import { ZONES, currentPosition, fcfa, nearestZone } from "../lib/format";
 import { useLoad, useSession } from "../lib/session";
-import { Button, Card, ErrorText, Field, Group, Input, PageTitle, Select, Textarea } from "../components/ui";
+import { Button, ErrorText, Field, Input, Textarea } from "../components/ui";
+import MapView, { MapLayout, ServiceTile } from "../components/MapView";
 
+const chip = (on: boolean) =>
+  `rounded-full border px-3 py-1.5 text-sm font-medium ${on ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-300 hover:bg-slate-50"}`;
+
+/** Ordering a job like a ride: move the map under the pin, fill the panel, Commander. */
 export default function PostJob() {
   const { user } = useSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const cats = useLoad(() => api.categories());
+  const home = ZONES.find((z) => z.name === user?.zone) ?? ZONES[0];
+  const [center, setCenter] = useState<[number, number]>(user?.latitude != null ? [user.latitude, user.longitude!] : [home.lat, home.lng]);
+  const [place, setPlace] = useState<[number, number]>(center);
   const [categoryId, setCategoryId] = useState(Number(params.get("category")) || 0);
   const [skillId, setSkillId] = useState(0);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [zone, setZone] = useState(ZONES.find((z) => z.name === user?.zone)?.name ?? ZONES[0].name);
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [address, setAddress] = useState("");
+  const [later, setLater] = useState(false);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  const [duration, setDuration] = useState(60);
   const [mode, setMode] = useState<"fixed" | "offers">("fixed");
   const [budget, setBudget] = useState("");
-  const [duration, setDuration] = useState("60");
   const [photos, setPhotos] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const category = cats.data?.find((c) => c.id === categoryId);
-
-  const gps = async () => {
-    try {
-      setCoords(await currentPosition());
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
+  const zone = nearestZone(place[0], place[1]);
+  const price = Number(budget) || 0;
 
   const addPhoto = async (files: FileList | null) => {
     if (!files?.[0]) return;
@@ -48,9 +49,9 @@ export default function PostJob() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!categoryId) return setError("Choisissez une catégorie");
-    const z = ZONES.find((x) => x.name === zone)!;
-    const at = date ? new Date(`${date}T${time || "09:00"}`).toISOString() : null;
+    if (!categoryId) return setError("Choisissez un service");
+    if (mode === "fixed" && price <= 0) return setError("Indiquez votre prix");
+    const at = later && date ? new Date(`${date}T${time || "09:00"}`).toISOString() : null;
     setBusy(true);
     try {
       const res = await api.createJob({
@@ -58,14 +59,14 @@ export default function PostJob() {
         skill_id: skillId || null,
         title,
         description,
-        latitude: coords?.lat ?? z.lat,
-        longitude: coords?.lng ?? z.lng,
+        latitude: place[0],
+        longitude: place[1],
         address,
         zone,
         pricing_mode: mode,
-        budget: Number(budget) || 0,
+        budget: price,
         scheduled_at: at,
-        duration_minutes: Number(duration) || 60,
+        duration_minutes: duration,
         photos,
       });
       navigate(`/jobs/${res.job.id}`, { state: { notified: res.notified_workers } });
@@ -77,117 +78,137 @@ export default function PostJob() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <PageTitle>Poster un job</PageTitle>
-      <form onSubmit={submit} className="space-y-4">
-        <Card className="space-y-3">
-          <Group label="Catégorie">
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {cats.data?.map((c) => (
+    <MapLayout
+      map={
+        <div className="relative h-full w-full">
+          <MapView center={center} zoom={15} onMoveEnd={(lat, lng) => setPlace([lat, lng])} />
+          {/* The pin stays in the middle; the map moves under it. */}
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-[400] -translate-x-1/2 -translate-y-full">
+            <div className="mj-pin" style={{ marginBottom: 6 }} />
+          </div>
+        </div>
+      }
+      chip={<span>📍 {zone}</span>}
+      panel={
+        <form onSubmit={submit} className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h1 className="text-xl font-extrabold">Poster un job</h1>
+            <button
+              type="button"
+              className="text-sm font-medium text-indigo-700"
+              onClick={() =>
+                currentPosition()
+                  .then((p) => {
+                    setCenter([p.lat, p.lng]);
+                    setPlace([p.lat, p.lng]);
+                  })
+                  .catch((e) => setError(e.message))
+              }
+            >
+              📍 Ma position
+            </button>
+          </div>
+          <p className="text-sm text-slate-500">Déplacez la carte pour placer l'épingle sur le lieu du job.</p>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Service">
+            {cats.data?.map((c) => (
+              <ServiceTile
+                key={c.id}
+                icon={c.icon}
+                label={c.name}
+                selected={categoryId === c.id}
+                onClick={() => {
+                  setCategoryId(c.id);
+                  setSkillId(0);
+                }}
+              />
+            ))}
+          </div>
+          {category && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Type de service">
+              {category.skills.map((s) => (
                 <button
                   type="button"
-                  key={c.id}
+                  key={s.id}
+                  className={chip(skillId === s.id)}
+                  aria-pressed={skillId === s.id}
                   onClick={() => {
-                    setCategoryId(c.id);
-                    setSkillId(0);
+                    setSkillId(skillId === s.id ? 0 : s.id);
+                    if (!title) setTitle(s.name);
                   }}
-                  className={`rounded-lg border-2 p-2 text-sm ${categoryId === c.id ? "border-indigo-600 bg-indigo-50" : "border-slate-200"}`}
                 >
-                  <div className="text-2xl">{c.icon}</div>
-                  {c.name}
+                  {s.name}
                 </button>
               ))}
             </div>
-          </Group>
-          {category && (
-            <Field label="Type de service">
-              <Select value={skillId} onChange={(e) => setSkillId(Number(e.target.value))}>
-                <option value={0}>Autre / non précisé</option>
-                {category.skills.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
           )}
           <Field label="Titre">
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Installer Windows sur mon PC" required minLength={3} />
+            <Input placeholder="Ex. Installer Windows sur mon PC" value={title} onChange={(e) => setTitle(e.target.value)} required minLength={3} />
           </Field>
-          <Field label="Description">
-            <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="J'ai besoin d'une installation complète de Windows 11." />
+          <Field label="Détails (optionnel)">
+            <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
-        </Card>
-
-        <Card className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="📍 Quartier" hint="Visible par les workers">
-              <Select value={zone} onChange={(e) => setZone(e.target.value)}>
-                {ZONES.map((z) => (
-                  <option key={z.name}>{z.name}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Adresse exacte" hint="Partagée uniquement avec le worker choisi">
-              <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rue, résidence, repère…" />
-            </Field>
-          </div>
-          <Button type="button" variant="secondary" onClick={gps}>
-            {coords ? "✅ Position GPS enregistrée" : "📍 Utiliser ma position exacte"}
-          </Button>
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Date">
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </Field>
-            <Field label="Heure">
-              <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-            </Field>
-            <Field label="Durée (min)">
-              <Input type="number" min={15} step={15} value={duration} onChange={(e) => setDuration(e.target.value)} />
-            </Field>
-          </div>
-        </Card>
-
-        <Card className="space-y-3">
-          <div className="flex gap-2">
-            {(
-              [
-                ["fixed", "💰 Prix fixe"],
-                ["offers", "🤝 Proposez votre prix"],
-              ] as const
-            ).map(([m, label]) => (
-              <button
-                type="button"
-                key={m}
-                onClick={() => setMode(m)}
-                className={`flex-1 rounded-lg border-2 p-2 text-sm font-medium ${mode === m ? "border-indigo-600 bg-indigo-50" : "border-slate-200"}`}
-              >
-                {label}
+          <Field label="Adresse exacte" hint="Partagée uniquement avec le worker choisi">
+            <Input placeholder="Rue, résidence, repère…" value={address} onChange={(e) => setAddress(e.target.value)} />
+          </Field>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Quand">
+            <button type="button" className={chip(!later)} aria-pressed={!later} onClick={() => setLater(false)}>
+              ⚡ Dès que possible
+            </button>
+            <button type="button" className={chip(later)} aria-pressed={later} onClick={() => setLater(true)}>
+              📅 Planifier
+            </button>
+            {[30, 60, 120, 240].map((m) => (
+              <button type="button" key={m} className={chip(duration === m)} aria-pressed={duration === m} onClick={() => setDuration(m)}>
+                {m < 60 ? `${m} min` : `${m / 60} h`}
               </button>
             ))}
           </div>
-          <Field label={mode === "fixed" ? "Budget (FCFA)" : "Budget indicatif (FCFA, optionnel)"} hint={budget ? fcfa(Number(budget)) : undefined}>
-            <Input type="number" min={0} step={500} value={budget} onChange={(e) => setBudget(e.target.value)} required={mode === "fixed"} />
-          </Field>
-          <Group label="Photos (optionnel)">
-            <div className="flex flex-wrap gap-2">
-              {photos.map((p) => (
-                <img key={p} src={mediaUrl(p)} className="h-16 w-16 rounded-lg object-cover" alt="" />
-              ))}
-              {photos.length < 6 && (
-                <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-lg border-2 border-dashed border-slate-300 text-2xl text-slate-400">
-                  +
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => addPhoto(e.target.files)} />
-                </label>
-              )}
+          {later && (
+            <div className="grid grid-cols-2 gap-2">
+              <Input aria-label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+              <Input aria-label="Heure" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
             </div>
-          </Group>
-        </Card>
-        <ErrorText error={error} />
-        <Button className="w-full py-3 text-base" disabled={busy}>
-          POST JOB
-        </Button>
-      </form>
-    </div>
+          )}
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Prix">
+            {(
+              [
+                ["fixed", "💰", "Prix fixe", price > 0 ? fcfa(price) : "Votre prix"],
+                ["offers", "🤝", "Offres", "Proposez votre prix"],
+              ] as const
+            ).map(([m, icon, label, sub]) => (
+              <button
+                type="button"
+                key={m}
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+                className={`rounded-2xl p-3 text-left ${mode === m ? "bg-indigo-50 ring-2 ring-indigo-600" : "bg-slate-100 hover:bg-slate-200"}`}
+              >
+                <span className="text-xl">{icon}</span>
+                <span className="block font-bold">{label}</span>
+                <span className="block truncate text-sm text-slate-500">{sub}</span>
+              </button>
+            ))}
+          </div>
+          <Field label={mode === "fixed" ? "Prix en FCFA" : "Budget indicatif (optionnel)"}>
+            <Input type="number" min={0} step={500} value={budget} onChange={(e) => setBudget(e.target.value)} />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            {photos.map((p) => (
+              <img key={p} src={mediaUrl(p)} className="h-14 w-14 rounded-lg object-cover" alt="" />
+            ))}
+            {photos.length < 6 && (
+              <label className="flex h-14 cursor-pointer items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 text-sm text-slate-600">
+                📷 Photo
+                <input type="file" accept="image/*" className="sr-only" onChange={(e) => addPhoto(e.target.files)} />
+              </label>
+            )}
+          </div>
+          <ErrorText error={error} />
+          <Button className="w-full py-3 text-base" disabled={busy}>
+            {mode === "fixed" && price > 0 ? `Commander · ${fcfa(price)}` : "Commander"}
+          </Button>
+        </form>
+      }
+    />
   );
 }

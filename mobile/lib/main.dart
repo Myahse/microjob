@@ -7,6 +7,7 @@ import 'api/api_client.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_shell.dart';
 import 'state/session.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,12 +26,7 @@ class MicroJobApp extends StatelessWidget {
     return MaterialApp(
       title: 'MicroJob',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4F46E5)),
-        useMaterial3: true,
-        cardTheme: const CardThemeData(elevation: 0.5),
-        inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-      ),
+      theme: buildTheme(),
       home: Consumer<Session>(
         builder: (context, s, _) {
           if (s.loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));

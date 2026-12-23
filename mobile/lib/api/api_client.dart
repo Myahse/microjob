@@ -60,12 +60,7 @@ class ApiClient {
   Future<User> updateMe(Map<String, dynamic> b) async => User.fromJson(await _send('PATCH', '/api/me', b));
   Future<User> updateWorker(Map<String, dynamic> b) async => User.fromJson(await _send('PUT', '/api/me/worker', b));
   Future<User> setAvailability(bool available, {double? lat, double? lng, String? zone}) async => User.fromJson(
-    await _send('PUT', '/api/me/availability', {
-      'available': available,
-      'latitude': ?lat,
-      'longitude': ?lng,
-      'zone': ?zone,
-    }),
+    await _send('PUT', '/api/me/availability', {'available': available, 'latitude': ?lat, 'longitude': ?lng, 'zone': ?zone}),
   );
 
   Future<(User, List<Review>)> profile(String id) async {

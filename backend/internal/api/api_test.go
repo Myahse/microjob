@@ -206,6 +206,9 @@ func TestMarketplaceLoop(t *testing.T) {
 	yao.do("POST", "/api/jobs/"+jobID+"/accept", nil, http.StatusConflict)
 
 	job = aicha.do("GET", "/api/jobs/"+jobID, nil, http.StatusOK)
+	if job["contact_phone"] == nil || mohammed.do("GET", "/api/jobs/"+jobID, nil, http.StatusOK)["contact_phone"] == nil {
+		t.Fatal("both parties should see the other's phone while the job is active")
+	}
 	pay := job["payment"].(map[string]any)
 	if pay["status"] != "held" || pay["platform_fee"].(float64) != 1000 || pay["worker_amount"].(float64) != 9000 {
 		t.Fatalf("payment %+v", pay)
@@ -235,6 +238,9 @@ func TestMarketplaceLoop(t *testing.T) {
 	job = aicha.do("POST", "/api/jobs/"+jobID+"/confirm", nil, http.StatusOK)
 	if status(job) != "PAID" {
 		t.Fatalf("status %s, want PAID", status(job))
+	}
+	if job["contact_phone"] != nil {
+		t.Fatal("phone must be hidden once the job is over")
 	}
 	if b := balance(mohammed); b != 9000 {
 		t.Fatalf("wallet %v, want 9000", b)

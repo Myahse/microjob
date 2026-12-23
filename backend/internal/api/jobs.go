@@ -99,7 +99,9 @@ type jobView struct {
 	ReviewedByOther bool             `json:"reviewed_by_other"`
 	OpenReport      bool             `json:"open_report"`
 	HasConversation bool             `json:"has_conversation"`
-	History         []historyItem    `json:"history,omitempty"`
+	// The other party's phone, for the call button, while the job is active.
+	ContactPhone *string       `json:"contact_phone,omitempty"`
+	History      []historyItem `json:"history,omitempty"`
 }
 
 // jobRow is a job with its joins, before privacy rules are applied.
@@ -514,6 +516,19 @@ func (s *Server) jobDetail(ctx context.Context, jobID string, p *principal) (*jo
 		jobID, p.ID, p.IsAdmin).Scan(&v.ReviewedByMe, &v.ReviewedByOther, &v.OpenReport, &v.HasConversation)
 	if err != nil {
 		return nil, err
+	}
+
+	// Only the two parties, and only while the job is under way (§19).
+	if domain.IsActive(status) && j.workerID != nil && (v.MyRole == "client" || v.MyRole == "worker") {
+		other := *j.workerID
+		if v.MyRole == "worker" {
+			other = j.clientID
+		}
+		var phone string
+		if err := s.db.QueryRow(ctx, `SELECT phone FROM users WHERE id = $1`, other).Scan(&phone); err != nil {
+			return nil, err
+		}
+		v.ContactPhone = &phone
 	}
 
 	rows, err := s.db.Query(ctx, `SELECT status, note, created_at FROM job_status_history WHERE job_id = $1 ORDER BY id`, jobID)

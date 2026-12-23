@@ -127,11 +127,15 @@ class PersonRef {
 
 class Assignment {
   final DateTime? assignedAt;
+  final double? workerLatitude;
+  final double? workerLongitude;
   final double? workerDistanceKm;
   final DateTime? locationUpdatedAt;
 
   Assignment.fromJson(Map<String, dynamic> j)
     : assignedAt = _dt(j['assigned_at']),
+      workerLatitude = _dn(j['worker_latitude']),
+      workerLongitude = _dn(j['worker_longitude']),
       workerDistanceKm = _dn(j['worker_distance_km']),
       locationUpdatedAt = _dt(j['location_updated_at']);
 }
@@ -214,6 +218,7 @@ class Job {
   final bool reviewedByMe;
   final bool openReport;
   final bool hasConversation;
+  final String? contactPhone;
   final List<HistoryItem> history;
 
   Job.fromJson(Map<String, dynamic> j)
@@ -247,6 +252,7 @@ class Job {
       reviewedByMe = j['reviewed_by_me'] as bool? ?? false,
       openReport = j['open_report'] as bool? ?? false,
       hasConversation = j['has_conversation'] as bool? ?? false,
+      contactPhone = j['contact_phone'] as String?,
       history = _list(j['history'], HistoryItem.fromJson);
 
   int get price => agreedPrice ?? budget;

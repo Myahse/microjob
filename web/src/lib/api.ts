@@ -150,6 +150,7 @@ export interface Job {
   reviewed_by_other: boolean;
   open_report: boolean;
   has_conversation: boolean;
+  contact_phone?: string;
   history?: { status: string; note: string; created_at: string }[];
 }
 

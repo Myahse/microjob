@@ -114,6 +114,7 @@ Reputation is the rating shrunk toward a neutral prior when there are few review
 - `internal/realtime` is an in-process WebSocket hub that pushes `notification`, `message` and `job` events. Run a single API instance, or swap it for Redis/PG `LISTEN/NOTIFY` to scale out.
 - **Commission** is configurable globally (`default_commission_rate`, 10 %) and per category. The rate is frozen on each payment when the money is held.
 - **Uploads** are stored on local disk under `UPLOAD_DIR`. Swap for S3/GCS in production.
+- **Maps** use OpenStreetMap tiles through Leaflet (web) and flutter_map (mobile), so no key is needed to start. OSM's tile servers are for light use only, so before launch point `VITE_MAP_TILES` (web) or `--dart-define=MAP_TILES=…` (mobile) at a provider with a key, such as Mapbox or MapTiler.
 
 ## API overview
 
@@ -138,7 +139,15 @@ All endpoints are under `/api`. Authenticate with `Authorization: Bearer <token>
 | **Worker** | Professional profile ✅ · skills ✅ · availability + radius ✅ · nearby jobs feed ✅ · accept/decline/offer ✅ · chat ✅ · progress statuses ✅ · wallet & earnings ✅ · withdrawals ✅ · rate the client ✅ |
 | **Admin** | Users: suspend/ban/verify identity & skills ✅ · jobs: moderate/cancel ✅ · categories & skills CRUD + commission per category ✅ · disputes: refund / pay / partial ✅ · payments & withdrawals ✅ · KPIs (GMV, commission, acceptance/completion rate, time to assignment, active users) ✅ |
 
-**Not built yet (V2+):** real Mobile Money/card provider, phone push notifications (FCM/APNs), SMS/email verification flows, masked phone calls, an interactive map (Mapbox), direct hire from search, Worker Pro subscriptions, and recurring services.
+## Look and flow
+
+The client and worker apps follow a ride-hailing layout. The map fills the screen, white sheets carry the content, and each step has one large action.
+
+- **Client:** the home map shows workers available nearby. "De quoi avez-vous besoin ?" and the service tiles start an order: the map moves under a centre pin, then **Commander**. While searching, the map pulses. During the job the worker's marker approaches and the sheet shows the ETA, Appeler, Message and Annuler. At the end the client confirms, then rates with stars and quick tags.
+- **Worker:** the home map has an **En ligne / Hors ligne** switch. New jobs slide up as a request card with a 30-second countdown (Accepter / Refuser). During a mission one button moves through Je pars → Je suis arrivé → Commencer → Job terminé, and the worker's position is shared with the client while travelling.
+- Phone numbers are visible to the two parties only while the job is active.
+
+**Not built yet (V2+):** real Mobile Money/card provider, phone push notifications (FCM/APNs), SMS/email verification flows, masked phone calls, direct hire from search, Worker Pro subscriptions, and recurring services.
 
 ## Launch strategy reminder (§42)
 

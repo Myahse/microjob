@@ -87,6 +87,17 @@ export const ZONES: { name: string; lat: number; lng: number }[] = [
   { name: "Bonoumin", lat: 5.367, lng: -3.958 },
 ];
 
+/** The launch-zone neighbourhood nearest to a point. */
+export function nearestZone(lat: number, lng: number): string {
+  let best = ZONES[0];
+  const d = (z: (typeof ZONES)[number]) => (z.lat - lat) ** 2 + (z.lng - lng) ** 2;
+  for (const z of ZONES) if (d(z) < d(best)) best = z;
+  return best.name;
+}
+
+/** Minutes for a worker to cover `km` in city traffic (~20 km/h). */
+export const etaMinutes = (km: number) => Math.min(120, Math.max(1, Math.ceil((km / 20) * 60)));
+
 export function currentPosition(): Promise<{ lat: number; lng: number }> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error("Géolocalisation indisponible"));
